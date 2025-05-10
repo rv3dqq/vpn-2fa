@@ -77,6 +77,10 @@
         .hidden {
             display: none;
         }
+        .error {
+            color: red;
+            margin-top: 10px;
+        }
     </style>
 </head>
 <body>
@@ -103,6 +107,8 @@
         
         <button id="generate">Сгенерировать пароль</button>
         
+        <div id="error" class="error hidden"></div>
+        
         <div class="result hidden" id="resultContainer">
             <h3>Пароль:</h3>
             <div id="password"></div>
@@ -125,25 +131,44 @@
             const length = parseInt(document.getElementById('length').value);
             const symbolsOption = document.getElementById('symbols').value;
             
+            // Скрываем предыдущие ошибки
+            document.getElementById('error').classList.add('hidden');
+            
             if (!username) {
-                alert('Пожалуйста, введите имя пользователя');
+                showError('Пожалуйста, введите имя пользователя');
                 return;
             }
             
-            // Генерация пароля
-            const password = generatePassword(length, symbolsOption);
-            document.getElementById('password').textContent = password;
+            if (isNaN(length) || length < 8 || length > 64) {
+                showError('Длина пароля должна быть от 8 до 64 символов');
+                return;
+            }
             
-            // Преобразование в Base32
-            const base32 = toBase32(password);
-            document.getElementById('base32').textContent = base32;
-            
-            // Генерация QR-кода
-            generateQRCode(base32, username);
-            
-            // Показываем результаты
-            document.getElementById('resultContainer').classList.remove('hidden');
+            try {
+                // Генерация пароля
+                const password = generatePassword(length, symbolsOption);
+                document.getElementById('password').textContent = password;
+                
+                // Преобразование в Base32
+                const base32 = toBase32(password);
+                document.getElementById('base32').textContent = base32;
+                
+                // Генерация QR-кода
+                generateQRCode(base32, username);
+                
+                // Показываем результаты
+                document.getElementById('resultContainer').classList.remove('hidden');
+            } catch (e) {
+                showError('Ошибка при генерации: ' + e.message);
+                console.error(e);
+            }
         });
+        
+        function showError(message) {
+            const errorElement = document.getElementById('error');
+            errorElement.textContent = message;
+            errorElement.classList.remove('hidden');
+        }
         
         function generatePassword(length, symbolsOption) {
             const lowercase = 'abcdefghijklmnopqrstuvwxyz';
@@ -225,17 +250,28 @@
         function generateQRCode(base32, username) {
             const issuer = 'VPN'; // Фиксированное имя сервиса
             const account = username || 'user';
-            const otpauthUrl = `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(account)}?secret=${base32}&issuer=${encodeURIComponent(issuer)}`;
+            
+            // Формируем URL для TOTP
+            const otpauthUrl = new URL(`otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(account)}`);
+            otpauthUrl.searchParams.set('secret', base32);
+            otpauthUrl.searchParams.set('issuer', issuer);
             
             const qrCodeElement = document.getElementById('qrCode');
             qrCodeElement.innerHTML = '';
             
-            QRCode.toCanvas(qrCodeElement, otpauthUrl, { width: 200 }, function(error) {
-                if (error) {
-                    console.error(error);
-                    qrCodeElement.innerHTML = '<p>Ошибка при генерации QR-кода</p>';
+            // Используем более надежный метод генерации QR-кода
+            QRCode.toCanvas(
+                otpauthUrl.toString(),
+                { width: 200, margin: 1 },
+                function (error, canvas) {
+                    if (error) {
+                        console.error(error);
+                        showError('Ошибка при генерации QR-кода');
+                        return;
+                    }
+                    qrCodeElement.appendChild(canvas);
                 }
-            });
+            );
         }
         
         function copyToClipboard(elementId) {
