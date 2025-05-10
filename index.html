@@ -6,6 +6,7 @@
     <title>Генератор паролей для 2FA VPN</title>
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
     <style>
+        /* Ваши стили остаются без изменений */
         body {
             font-family: Arial, sans-serif;
             max-width: 800px;
@@ -119,7 +120,7 @@
             
             <div class="qr-container">
                 <h3>QR-код для 2FA VPN:</h3>
-                <div id="qrCode"></div>
+                <canvas id="qrCanvas"></canvas>
                 <p>Отсканируйте этот QR-код в приложении для двухфакторной аутентификации (Google Authenticator, Authy и т.д.)</p>
             </div>
         </div>
@@ -248,28 +249,37 @@
         }
         
         function generateQRCode(base32, username) {
-            const issuer = 'VPN'; // Фиксированное имя сервиса
+            const issuer = 'VPN';
             const account = username || 'user';
             
             // Формируем URL для TOTP
-            const otpauthUrl = new URL(`otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(account)}`);
-            otpauthUrl.searchParams.set('secret', base32);
-            otpauthUrl.searchParams.set('issuer', issuer);
+            const otpauthUrl = `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(account)}?secret=${base32}&issuer=${encodeURIComponent(issuer)}`;
             
-            const qrCodeElement = document.getElementById('qrCode');
-            qrCodeElement.innerHTML = '';
+            const canvas = document.getElementById('qrCanvas');
             
-            // Используем более надежный метод генерации QR-кода
+            // Очищаем предыдущий QR-код
+            canvas.width = 200;
+            canvas.height = 200;
+            const context = canvas.getContext('2d');
+            context.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Генерируем новый QR-код
             QRCode.toCanvas(
-                otpauthUrl.toString(),
-                { width: 200, margin: 1 },
-                function (error, canvas) {
+                canvas,
+                otpauthUrl,
+                {
+                    width: 200,
+                    margin: 1,
+                    color: {
+                        dark: '#000000',
+                        light: '#ffffff'
+                    }
+                },
+                function (error) {
                     if (error) {
                         console.error(error);
                         showError('Ошибка при генерации QR-кода');
-                        return;
                     }
-                    qrCodeElement.appendChild(canvas);
                 }
             );
         }
